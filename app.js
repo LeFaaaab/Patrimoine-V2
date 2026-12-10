@@ -4,31 +4,11 @@ let state = {
     privacyMode: false,
     activeFilters: [...CATEGORIES, 'Crédits'],
     globalTargets: { 'PEA': 70, 'Crypto': 10, 'Livrets': 10, 'Épargne salariale': 10, 'Immobilier': 0 },
-    pockets: [
-        { id: 'p1', category: 'PEA', name: 'MSCI World', targetPct: 80 },
-        { id: 'p2', category: 'PEA', name: 'Marchés Émergents', targetPct: 20 },
-        { id: 'p3', category: 'Crypto', name: 'Bitcoin & Majors', targetPct: 100 },
-        { id: 'p4', category: 'Livrets', name: 'Épargne de précaution', targetPct: 100 },
-        { id: 'p5', category: 'Épargne salariale', name: 'PEE Entreprise', targetPct: 100 }
-    ],
-    assets: [
-        { id: 'a1', category: 'PEA', pocketId: 'p1', name: 'Amundi MSCI World (CW8)', type: 'etf', ticker: 'CW8.PA', qty: 10, price: 520, invested: 4800 },
-        { id: 'a2', category: 'PEA', pocketId: 'p1', name: 'iShares MSCI World (WPEA)', type: 'etf', ticker: 'WPEA.PA', qty: 400, price: 5.5, invested: 2100 },
-        { id: 'a3', category: 'PEA', pocketId: 'p2', name: 'Amundi Emerging Markets', type: 'etf', ticker: 'PAEEM.PA', qty: 50, price: 24, invested: 1150 },
-        { id: 'a4', category: 'Crypto', pocketId: 'p3', name: 'Bitcoin', type: 'crypto', ticker: 'bitcoin', qty: 0.02, price: 85000, invested: 1200 },
-        { id: 'a5', category: 'Livrets', pocketId: 'p4', name: 'Livret A', type: 'manual', ticker: '', qty: 1, price: 3000, invested: 3000 }
-    ],
-    dcaHistory: [
-        { id: 'd1', assetId: 'a1', date: '2026-01-15', qty: 2, amount: 1020, fees: 2.5 },
-        { id: 'd2', assetId: 'a2', date: '2026-02-15', qty: 100, amount: 540, fees: 1.0 }
-    ],
-    loans: [
-        { id: 'l1', name: 'Crédit Auto / Travaux', amount: 15000, rate: 3.5, monthly: 272.87, day: 5, startDate: '2024-06-05' }
-    ],
-    snapshots: [
-        { date: '2026-01-01', netWorth: -2500 },
-        { date: '2026-02-01', netWorth: -1200 }
-    ]
+    pockets: [],
+    assets: [],
+    dcaHistory: [],
+    loans: [],
+    snapshots: []
 };
 
 let evoChart = null, allocChart = null, currentTab = 'dashboard';
@@ -262,6 +242,10 @@ function renderAssets() {
                 <span class="font-bold text-blue-400 sensitive">${formatEUR(catTotal)}</span>
             </div>
             <div class="p-4 space-y-4">`;
+
+        if (catPockets.length === 0) {
+            html += `<p class="text-xs text-slate-500">Aucune sous-poche créée pour cette catégorie. Cliquez sur « + Sous-poche » ci-dessus pour commencer.</p>`;
+        }
 
         catPockets.forEach(p => {
             const pAssets = catAssets.filter(a => a.pocketId === p.id);
