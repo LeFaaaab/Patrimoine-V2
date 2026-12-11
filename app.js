@@ -1,4 +1,9 @@
 const CATEGORIES = ['PEA', 'Crypto', 'Livrets', 'Épargne salariale', 'Immobilier'];
+const POCKET_CATEGORIES = ['PEA']; // Les sous-poches servent uniquement au PEA ; les autres catégories gèrent directement leurs actifs individuels.
+
+function supportsPockets(cat) {
+    return POCKET_CATEGORIES.includes(cat);
+}
 
 let state = {
     privacyMode: false,
@@ -24,7 +29,7 @@ function initUI() {
     document.getElementById('assets-toolbar').innerHTML = `
         <div class="flex flex-wrap gap-2">
             <button onclick="openModal('rebalance')" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-semibold shadow"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Où investir ce mois-ci ?</button>
-            <button onclick="openModal('pocket')" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg text-sm"><i class="fa-solid fa-folder-plus text-blue-400 mr-1"></i>+ Sous-poche</button>
+            <button onclick="openModal('pocket')" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg text-sm"><i class="fa-solid fa-folder-plus text-blue-400 mr-1"></i>+ Sous-poche PEA</button>
             <button onclick="openModal('asset')" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg text-sm"><i class="fa-solid fa-plus text-emerald-400 mr-1"></i>+ Actif / ETF / Crypto</button>
             <button onclick="openModal('dca')" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg text-sm"><i class="fa-solid fa-coins text-amber-400 mr-1"></i>+ Versement (DCA)</button>
         </div>
@@ -69,13 +74,29 @@ function switchTab(tab) {
     document.getElementById('view-assets').classList.toggle('hidden', tab !== 'assets');
     renderNav();
     if (tab === 'dashboard') renderCharts();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function renderNav() {
     document.getElementById('main-nav').innerHTML = `
-        <button onclick="switchTab('dashboard')" class="px-4 py-1.5 rounded-md text-sm font-medium transition ${currentTab === 'dashboard' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}"><i class="fa-solid fa-gauge mr-1"></i>Vue Globale</button>
-        <button onclick="switchTab('assets')" class="px-4 py-1.5 rounded-md text-sm font-medium transition ${currentTab === 'assets' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}"><i class="fa-solid fa-layer-group mr-1"></i>Mes Actifs & Crédits</button>
+        <button onclick="switchTab('dashboard')" class="px-4 py-1.5 rounded-md text-sm font-medium transition ${currentTab === 'dashboard' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}"><i class="fa-solid fa-border-all mr-1"></i>Vue globale</button>
+        <button onclick="switchTab('assets')" class="px-4 py-1.5 rounded-md text-sm font-medium transition ${currentTab === 'assets' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}"><i class="fa-solid fa-wallet mr-1"></i>Actifs</button>
     `;
+
+    const mobileNav = document.getElementById('mobile-nav');
+    if (mobileNav) {
+        mobileNav.className = 'md:hidden fixed bottom-0 inset-x-0 bg-[#11182c]/95 backdrop-blur border-t border-slate-800 z-40 grid grid-cols-2 pb-[env(safe-area-inset-bottom)]';
+        mobileNav.innerHTML = `
+            <button onclick="switchTab('dashboard')" class="py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-medium transition ${currentTab === 'dashboard' ? 'text-blue-400' : 'text-slate-400 hover:text-slate-200'}">
+                <i class="fa-solid fa-border-all text-lg ${currentTab === 'dashboard' ? 'text-blue-400' : 'text-slate-400'}"></i>
+                <span>Vue globale</span>
+            </button>
+            <button onclick="switchTab('assets')" class="py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-medium transition ${currentTab === 'assets' ? 'text-blue-400' : 'text-slate-400 hover:text-slate-200'}">
+                <i class="fa-solid fa-wallet text-lg ${currentTab === 'assets' ? 'text-blue-400' : 'text-slate-400'}"></i>
+                <span>Actifs</span>
+            </button>
+        `;
+    }
 }
 
 function togglePrivacy() {
@@ -226,12 +247,30 @@ function takeSnapshot() {
     alert(`Instantané enregistré (${today}) : ${formatEUR(gross - debt)}`);
 }
 
+function renderAssetRows(list) {
+    const rows = list.map(a => {
+        const val = a.qty * a.price;
+        const perf = val - a.invested;
+        const pct = a.invested > 0 ? (perf / a.invested) * 100 : 0;
+        return `<tr class="border-t border-slate-800/60">
+            <td class="py-2 font-medium">${a.name} ${a.ticker ? `<span class="text-[10px] bg-slate-800 px-1.5 py-0.5 rounded text-slate-400">${a.ticker}</span>` : ''}</td>
+            <td class="py-2 text-right sensitive">${a.qty}</td>
+            <td class="py-2 text-right sensitive">${formatEUR(a.price)} <button onclick="editPrice('${a.id}')" class="text-blue-400 ml-1"><i class="fa-solid fa-pen text-[10px]"></i></button></td>
+            <td class="py-2 text-right sensitive text-slate-400">${formatEUR(a.invested)}</td>
+            <td class="py-2 text-right font-bold sensitive">${formatEUR(val)}</td>
+            <td class="py-2 text-right sensitive ${perf >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${perf >= 0 ? '+' : ''}${pct.toFixed(1)}%</td>
+            <td class="py-2 text-right"><button onclick="delItem('assets','${a.id}')" class="text-slate-500 hover:text-rose-400"><i class="fa-solid fa-trash"></i></button></td>
+        </tr>`;
+    }).join('');
+    return `<div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="text-slate-400"><tr><th class="pb-1">Actif</th><th class="pb-1 text-right">Qté</th><th class="pb-1 text-right">Cours</th><th class="pb-1 text-right">Investi</th><th class="pb-1 text-right">Valeur</th><th class="pb-1 text-right">Perf.</th><th class="pb-1 text-right"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
 function renderAssets() {
     let html = '';
     CATEGORIES.forEach(cat => {
         const catAssets = state.assets.filter(a => a.category === cat);
-        const catPockets = state.pockets.filter(p => p.category === cat);
         const catTotal = catAssets.reduce((s, a) => s + (a.qty * a.price), 0);
+        const usePockets = supportsPockets(cat);
 
         html += `<div class="bg-darkcard rounded-xl border border-slate-700 overflow-hidden">
             <div class="bg-slate-800/80 p-4 border-b border-slate-700 flex justify-between items-center">
@@ -243,46 +282,46 @@ function renderAssets() {
             </div>
             <div class="p-4 space-y-4">`;
 
-        if (catPockets.length === 0) {
-            html += `<p class="text-xs text-slate-500">Aucune sous-poche créée pour cette catégorie. Cliquez sur « + Sous-poche » ci-dessus pour commencer.</p>`;
+        if (usePockets) {
+            const catPockets = state.pockets.filter(p => p.category === cat);
+            if (catPockets.length === 0) {
+                html += `<p class="text-xs text-slate-500">Aucune sous-poche PEA créée. Cliquez sur « + Sous-poche PEA » pour répartir votre PEA (ex: MSCI World, Émergents).</p>`;
+            }
+            catPockets.forEach(p => {
+                const pAssets = catAssets.filter(a => a.pocketId === p.id);
+                const pVal = pAssets.reduce((s, a) => s + (a.qty * a.price), 0);
+                const pRealPct = catTotal > 0 ? (pVal / catTotal) * 100 : 0;
+
+                html += `<div class="border border-slate-700 rounded-lg bg-slate-900/40 p-3 space-y-3">
+                    <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 pb-2">
+                        <div class="flex items-center gap-2">
+                            <span class="font-semibold text-sm"><i class="fa-solid fa-folder-open text-blue-400 mr-1.5"></i>${p.name}</span>
+                            <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300">Réel : <strong>${pRealPct.toFixed(1)}%</strong> / Cible : <strong>${p.targetPct}%</strong></span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="text-sm font-bold sensitive">${formatEUR(pVal)}</span>
+                            <button onclick="delItem('pockets','${p.id}')" class="text-slate-500 hover:text-rose-400 text-xs"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    </div>`;
+                if (pAssets.length > 0) html += renderAssetRows(pAssets);
+                html += `</div>`;
+            });
+
+            const unpocketed = catAssets.filter(a => !a.pocketId || !catPockets.some(p => p.id === a.pocketId));
+            if (unpocketed.length > 0) {
+                html += `<div class="border border-slate-700/70 rounded-lg bg-slate-900/30 p-3 space-y-2">
+                    <p class="text-xs font-semibold text-slate-400">Autres lignes ${cat}</p>
+                    ${renderAssetRows(unpocketed)}
+                </div>`;
+            }
+        } else {
+            if (catAssets.length > 0) {
+                html += renderAssetRows(catAssets);
+            } else {
+                html += `<p class="text-xs text-slate-500">Aucun actif enregistré dans ${cat}. Cliquez sur « + Actif / ETF / Crypto » pour ajouter directement votre ligne (ex: BTC, ETH, Livret A...).</p>`;
+            }
         }
 
-        catPockets.forEach(p => {
-            const pAssets = catAssets.filter(a => a.pocketId === p.id);
-            const pVal = pAssets.reduce((s, a) => s + (a.qty * a.price), 0);
-            const pRealPct = catTotal > 0 ? (pVal / catTotal) * 100 : 0;
-
-            html += `<div class="border border-slate-700 rounded-lg bg-slate-900/40 p-3 space-y-3">
-                <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 pb-2">
-                    <div class="flex items-center gap-2">
-                        <span class="font-semibold text-sm"><i class="fa-solid fa-folder-open text-blue-400 mr-1.5"></i>${p.name}</span>
-                        <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300">Réel : <strong>${pRealPct.toFixed(1)}%</strong> / Cible : <strong>${p.targetPct}%</strong></span>
-                    </div>
-                    <div class="flex items-center gap-3">
-                        <span class="text-sm font-bold sensitive">${formatEUR(pVal)}</span>
-                        <button onclick="delItem('pockets','${p.id}')" class="text-slate-500 hover:text-rose-400 text-xs"><i class="fa-solid fa-trash"></i></button>
-                    </div>
-                </div>`;
-
-            if (pAssets.length > 0) {
-                const rows = pAssets.map(a => {
-                    const val = a.qty * a.price;
-                    const perf = val - a.invested;
-                    const pct = a.invested > 0 ? (perf / a.invested) * 100 : 0;
-                    return `<tr class="border-t border-slate-800/60">
-                        <td class="py-2 font-medium">${a.name} ${a.ticker ? `<span class="text-[10px] bg-slate-800 px-1.5 py-0.5 rounded text-slate-400">${a.ticker}</span>` : ''}</td>
-                        <td class="py-2 text-right sensitive">${a.qty}</td>
-                        <td class="py-2 text-right sensitive">${formatEUR(a.price)} <button onclick="editPrice('${a.id}')" class="text-blue-400 ml-1"><i class="fa-solid fa-pen text-[10px]"></i></button></td>
-                        <td class="py-2 text-right sensitive text-slate-400">${formatEUR(a.invested)}</td>
-                        <td class="py-2 text-right font-bold sensitive">${formatEUR(val)}</td>
-                        <td class="py-2 text-right sensitive ${perf >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${perf >= 0 ? '+' : ''}${pct.toFixed(1)}%</td>
-                        <td class="py-2 text-right"><button onclick="delItem('assets','${a.id}')" class="text-slate-500 hover:text-rose-400"><i class="fa-solid fa-trash"></i></button></td>
-                    </tr>`;
-                }).join('');
-                html += `<div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="text-slate-400"><tr><th class="pb-1">Actif</th><th class="pb-1 text-right">Qté</th><th class="pb-1 text-right">Cours</th><th class="pb-1 text-right">Investi</th><th class="pb-1 text-right">Valeur</th><th class="pb-1 text-right">Perf.</th><th class="pb-1 text-right"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
-            }
-            html += `</div>`;
-        });
         html += `</div></div>`;
     });
     document.getElementById('assets-container').innerHTML = html;
@@ -402,8 +441,8 @@ function openModal(type) {
         content = `<h3 class="font-bold text-lg mb-3">Objectifs Globaux (%)</h3><div class="space-y-2">${inputs}</div>
         <div class="flex justify-end gap-2 mt-4"><button onclick="closeModal()" class="px-3 py-1.5 bg-slate-800 rounded text-sm">Annuler</button><button onclick="saveTargets()" class="px-3 py-1.5 bg-blue-600 rounded text-sm font-medium">Enregistrer</button></div>`;
     } else if (type === 'pocket') {
-        const opts = CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
-        content = `<h3 class="font-bold text-lg mb-3">Nouvelle Sous-poche</h3><form onsubmit="submitPocket(event)" class="space-y-3">
+        const opts = POCKET_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
+        content = `<h3 class="font-bold text-lg mb-3">Nouvelle Sous-poche PEA</h3><p class="text-xs text-slate-400 mb-3">Les sous-poches permettent de répartir votre PEA (ex: MSCI World, Émergents).</p><form onsubmit="submitPocket(event)" class="space-y-3">
             <div><label class="text-xs text-slate-400">Catégorie</label><select id="p-cat" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm mt-1">${opts}</select></div>
             <div><label class="text-xs text-slate-400">Nom (ex: MSCI World)</label><input type="text" id="p-name" required class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm mt-1"></div>
             <div><label class="text-xs text-slate-400">% cible dans la catégorie</label><input type="number" id="p-pct" required min="1" max="100" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm mt-1"></div>
@@ -411,11 +450,11 @@ function openModal(type) {
     } else if (type === 'asset') {
         const opts = CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
         content = `<h3 class="font-bold text-lg mb-3">Ajouter un Actif</h3><form onsubmit="submitAsset(event)" class="space-y-3">
-            <div class="grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div><label class="text-xs text-slate-400">Catégorie</label><select id="a-cat" onchange="fillPocketOpts()" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm mt-1">${opts}</select></div>
-                <div><label class="text-xs text-slate-400">Sous-poche</label><select id="a-poc" required class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm mt-1"></select></div>
+                <div id="a-poc-wrapper"><label class="text-xs text-slate-400">Sous-poche PEA</label><select id="a-poc" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm mt-1"></select></div>
             </div>
-            <div><label class="text-xs text-slate-400">Nom de l'actif</label><input type="text" id="a-name" required class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm mt-1"></div>
+            <div><label class="text-xs text-slate-400">Nom de l'actif (ex: Bitcoin, Amundi CW8)</label><input type="text" id="a-name" required class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm mt-1"></div>
             <div><label class="text-xs text-slate-400">Type</label><select id="a-type" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm mt-1"><option value="etf">ETF / Action (Yahoo)</option><option value="crypto">Crypto (CoinGecko)</option><option value="manual">Manuel (Livret / Immo)</option></select></div>
             <div><label class="text-xs text-slate-400">Ticker (ex: CW8.PA, bitcoin)</label><input type="text" id="a-tick" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm mt-1"></div>
             <div class="grid grid-cols-3 gap-2">
@@ -463,8 +502,19 @@ function openModal(type) {
 
 function fillPocketOpts() {
     const cat = document.getElementById('a-cat').value;
-    const list = state.pockets.filter(p => p.category === cat);
-    document.getElementById('a-poc').innerHTML = list.map(p => `<option value="${p.id}">${p.name} (${p.targetPct}%)</option>`).join('') || `<option value="">Créez d'abord une sous-poche</option>`;
+    const wrapper = document.getElementById('a-poc-wrapper');
+    const select = document.getElementById('a-poc');
+    if (!supportsPockets(cat)) {
+        if (wrapper) wrapper.classList.add('hidden');
+        if (select) { select.innerHTML = ''; select.required = false; }
+        return;
+    }
+    if (wrapper) wrapper.classList.remove('hidden');
+    if (select) {
+        select.required = true;
+        const list = state.pockets.filter(p => p.category === cat);
+        select.innerHTML = list.map(p => `<option value="${p.id}">${p.name} (${p.targetPct}%)</option>`).join('') || `<option value="">Créez d'abord une sous-poche PEA</option>`;
+    }
 }
 
 function saveTargets() {
@@ -477,13 +527,27 @@ function saveTargets() {
 
 function submitPocket(e) {
     e.preventDefault();
-    state.pockets.push({ id: 'p' + Date.now(), category: document.getElementById('p-cat').value, name: document.getElementById('p-name').value, targetPct: parseFloat(document.getElementById('p-pct').value) });
+    const cat = document.getElementById('p-cat').value;
+    if (!supportsPockets(cat)) return alert('Les sous-poches sont réservées au PEA.');
+    state.pockets.push({ id: 'p' + Date.now(), category: cat, name: document.getElementById('p-name').value, targetPct: parseFloat(document.getElementById('p-pct').value) });
     closeModal(); saveState();
 }
 
 function submitAsset(e) {
     e.preventDefault();
-    state.assets.push({ id: 'a' + Date.now(), category: document.getElementById('a-cat').value, pocketId: document.getElementById('a-poc').value, name: document.getElementById('a-name').value, type: document.getElementById('a-type').value, ticker: document.getElementById('a-tick').value, qty: parseFloat(document.getElementById('a-qty').value), price: parseFloat(document.getElementById('a-prc').value), invested: parseFloat(document.getElementById('a-inv').value) });
+    const cat = document.getElementById('a-cat').value;
+    const pocketId = supportsPockets(cat) ? document.getElementById('a-poc').value : '';
+    state.assets.push({
+        id: 'a' + Date.now(),
+        category: cat,
+        pocketId,
+        name: document.getElementById('a-name').value,
+        type: document.getElementById('a-type').value,
+        ticker: document.getElementById('a-tick').value,
+        qty: parseFloat(document.getElementById('a-qty').value),
+        price: parseFloat(document.getElementById('a-prc').value),
+        invested: parseFloat(document.getElementById('a-inv').value)
+    });
     closeModal(); saveState();
 }
 
@@ -523,22 +587,31 @@ function runRebalance() {
     defs.forEach(d => {
         const allocCat = inv * (d.def / totDef);
         const futCat = d.cur + allocCat;
-        const pocs = state.pockets.filter(p => p.category === d.c);
-        let pDefs = [], totPDef = 0;
-        pocs.forEach(p => {
-            const curP = state.assets.filter(a => a.pocketId === p.id).reduce((s, a) => s + (a.qty * a.price), 0);
-            const defP = (futCat * (p.targetPct / 100)) - curP;
-            if (defP > 0) { pDefs.push({ p, defP }); totPDef += defP; }
-        });
-        pDefs.forEach(pd => {
-            const names = state.assets.filter(a => a.pocketId === pd.p.id).map(a => a.name).join(', ');
-            recs.push({ cat: d.c, poc: pd.p.name, amt: allocCat * (pd.defP / totPDef), names });
-        });
+        const pocs = supportsPockets(d.c) ? state.pockets.filter(p => p.category === d.c) : [];
+
+        if (pocs.length > 0) {
+            let pDefs = [], totPDef = 0;
+            pocs.forEach(p => {
+                const curP = state.assets.filter(a => a.pocketId === p.id).reduce((s, a) => s + (a.qty * a.price), 0);
+                const defP = (futCat * (p.targetPct / 100)) - curP;
+                if (defP > 0) { pDefs.push({ p, defP }); totPDef += defP; }
+            });
+            if (totPDef > 0) {
+                pDefs.forEach(pd => {
+                    const names = state.assets.filter(a => a.pocketId === pd.p.id).map(a => a.name).join(', ');
+                    recs.push({ cat: d.c, label: pd.p.name, amt: allocCat * (pd.defP / totPDef), names });
+                });
+                return;
+            }
+        }
+
+        const names = state.assets.filter(a => a.category === d.c).map(a => a.name).join(', ');
+        recs.push({ cat: d.c, label: 'Actifs directs', amt: allocCat, names });
     });
 
     document.getElementById('reb-res').innerHTML = recs.filter(r => r.amt >= 1).map(r => `
         <div class="bg-slate-900 border border-slate-700 p-3 rounded-lg flex justify-between items-center">
-            <div><span class="text-xs text-blue-400 font-bold">${r.cat}</span> → <span class="text-sm font-semibold">${r.poc}</span><p class="text-[11px] text-slate-400">Supports : ${r.names || 'Aucun'}</p></div>
+            <div><span class="text-xs text-blue-400 font-bold">${r.cat}</span> → <span class="text-sm font-semibold">${r.label}</span><p class="text-[11px] text-slate-400">Actifs : ${r.names || 'Aucun'}</p></div>
             <span class="font-bold text-emerald-400">${formatEUR(r.amt)}</span>
         </div>`).join('') || `<p class="text-xs text-emerald-400">Votre patrimoine est déjà équilibré !</p>`;
 }
