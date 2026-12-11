@@ -29,7 +29,6 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
-  // Network-first for API calls (CoinGecko, Yahoo/AllOrigins)
   if (event.request.url.includes('api.coingecko.com') || event.request.url.includes('allorigins.win')) {
     event.respondWith(
       fetch(event.request).catch(() => caches.match(event.request))
@@ -37,7 +36,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate / Cache-first fallback for app assets
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const fetchPromise = fetch(event.request)
